@@ -1,5 +1,6 @@
 <div align="center">
   <h1>BLE PIR Motion Sensor</h1>
+  <img src="https://github.com/H1M4W4R1/BLE-PIR-Motion-Sensor/blob/master/gh_images/img.png" alt="Device photo"/>
 </div>
 
 
