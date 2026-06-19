@@ -19,8 +19,9 @@ static const uint8_t grove_scl_pin = 32U;
 static M5_STHS34PF80 tmos;
 
 static bool sys_motion_sensor_i2c_device_exists(uint8_t address);
-static bool sys_motion_sensor_digital_pir_detected(void);
+static bool sys_motion_sensor_digital_pir_detected(sys_motion_sensor_t *sensor);
 static bool sys_motion_sensor_tmos_pir_detected(sys_motion_sensor_t *sensor);
+static int16_t sys_motion_sensor_read_digital_pir(void);
 
 void sys_motion_sensor_init(sys_motion_sensor_t *sensor, int16_t tmos_motion_threshold)
 {
@@ -31,6 +32,8 @@ void sys_motion_sensor_init(sys_motion_sensor_t *sensor, int16_t tmos_motion_thr
 
     sensor->_backend = sys_motion_sensor_digital_pir;
     sensor->_tmos_ready = false;
+    sensor->_movement_detected = false;
+    sensor->_sensor_value = 0;
     sensor->_tmos_motion_threshold = tmos_motion_threshold;
 
     Wire.begin(grove_sda_pin, grove_scl_pin);
@@ -63,10 +66,57 @@ bool sys_motion_sensor_detected(sys_motion_sensor_t *sensor)
 
     if (sensor->_backend == sys_motion_sensor_tmos_pir)
     {
-        return sys_motion_sensor_tmos_pir_detected(sensor);
+        sensor->_movement_detected = sys_motion_sensor_tmos_pir_detected(sensor);
+        return sensor->_movement_detected;
     }
 
-    return sys_motion_sensor_digital_pir_detected();
+    sensor->_movement_detected = sys_motion_sensor_digital_pir_detected(sensor);
+    return sensor->_movement_detected;
+}
+
+const char *sys_motion_sensor_backend_name(const sys_motion_sensor_t *sensor)
+{
+    if (sensor == NULL)
+    {
+        return "pir";
+    }
+
+    if (sensor->_backend == sys_motion_sensor_tmos_pir)
+    {
+        return "tmos";
+    }
+
+    return "pir";
+}
+
+int16_t sys_motion_sensor_value(const sys_motion_sensor_t *sensor)
+{
+    if (sensor == NULL)
+    {
+        return 0;
+    }
+
+    return sensor->_sensor_value;
+}
+
+int16_t sys_motion_sensor_tmos_threshold(const sys_motion_sensor_t *sensor)
+{
+    if (sensor == NULL)
+    {
+        return 0;
+    }
+
+    return sensor->_tmos_motion_threshold;
+}
+
+void sys_motion_sensor_set_tmos_threshold(sys_motion_sensor_t *sensor, int16_t tmos_motion_threshold)
+{
+    if (sensor == NULL)
+    {
+        return;
+    }
+
+    sensor->_tmos_motion_threshold = tmos_motion_threshold;
 }
 
 static bool sys_motion_sensor_i2c_device_exists(uint8_t address)
@@ -75,15 +125,22 @@ static bool sys_motion_sensor_i2c_device_exists(uint8_t address)
     return Wire.endTransmission() == 0U;
 }
 
-static bool sys_motion_sensor_digital_pir_detected(void)
+static bool sys_motion_sensor_digital_pir_detected(sys_motion_sensor_t *sensor)
 {
-    const int value = digitalRead(pir_signal_pin);
-    return value == HIGH;
+    sensor->_sensor_value = sys_motion_sensor_read_digital_pir();
+    return sensor->_sensor_value != 0;
 }
 
 static bool sys_motion_sensor_tmos_pir_detected(sys_motion_sensor_t *sensor)
 {
     int16_t motion = 0;
     const int32_t result = tmos.getMotionValue(&motion);
+    sensor->_sensor_value = motion;
     return sensor->_tmos_ready && result == 0 && motion >= sensor->_tmos_motion_threshold;
+}
+
+static int16_t sys_motion_sensor_read_digital_pir(void)
+{
+    const int value = digitalRead(pir_signal_pin);
+    return (value == HIGH) ? 1 : 0;
 }
