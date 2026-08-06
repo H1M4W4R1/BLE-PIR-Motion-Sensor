@@ -29,41 +29,57 @@ The BLE device name is:
 OST-PIR
 ```
 
-BLE values are ASCII strings.
+This firmware uses BLECommand: one service with three ASCII characteristics. The custom Statistics and Configuration services are removed.
 
-### Statistics Service
+| Endpoint | UUID | Properties | Purpose |
+|---|---|---|---|
+| TX | `40300002-0023-4bd4-bbd5-a6920e4c5653` | Write, Write Without Response | Commands sent to the device |
+| RX | `40300003-0023-4bd4-bbd5-a6920e4c5653` | Read, Notify | Command replies |
+| NX | `40300004-0023-4bd4-bbd5-a6920e4c5653` | Notify | Changed live statistics |
 
-UUID: `ae615001-0000-4000-8000-0f670255caf5`
+Service UUID: `40300001-0023-4bd4-bbd5-a6920e4c5653`
 
-| Characteristic    | UUID                                   | Access | Value                     |
-|-------------------|----------------------------------------|--------|---------------------------|
-| Current Sensor    | `ae615001-0001-4000-8000-0f670255caf5` | R, N   | `pir` or `tmos`           |
-| Sensor Status     | `ae615001-0002-4000-8000-0f670255caf5` | R, N   | Current raw sensor value  |
-| Movement Detected | `ae615001-0003-4000-8000-0f670255caf5` | R, N   | `0` or `1`                |
-| Movement Count    | `ae615001-0004-4000-8000-0f670255caf5` | R, N   | Count since startup/reset |
-| Service Name      | `ae615001-00ff-4000-8000-0f670255caf5` | R      | `OST-PIR Statistics`      |
+Each TX packet ends with `;` and uses `Command:data;`. Command names are case-insensitive; the documented PascalCase names are the preferred form. A command without data reads its current value. A successful change replies with `OK;`.
 
-### Configuration Service
+```text
+Mode:automatic;     -> OK;
+Mode:manual;        -> OK;
+Mode;               -> Mode:automatic;
+CurrentMode;        -> CurrentMode:safe;
+```
 
-UUID: `ae615002-0000-4000-8000-0f670255caf5`
+### Commands
 
-| Characteristic       | UUID                                   | Access  | Value                   |
-|----------------------|----------------------------------------|---------|-------------------------|
-| Device Mode          | `ae615002-0001-4000-8000-0f670255caf5` | R, W    | `automatic` or `manual` |
-| Min Time Safe        | `ae615002-0002-4000-8000-0f670255caf5` | R, W    | Milliseconds            |
-| Max Time Safe        | `ae615002-0003-4000-8000-0f670255caf5` | R, W    | Milliseconds            |
-| Min Time Unsafe      | `ae615002-0004-4000-8000-0f670255caf5` | R, W    | Milliseconds            |
-| Max Time Unsafe      | `ae615002-0005-4000-8000-0f670255caf5` | R, W    | Milliseconds            |
-| Current Mode         | `ae615002-0006-4000-8000-0f670255caf5` | R, W, N | `safe` or `unsafe`      |
-| TMOS PIR Sensitivity | `ae615002-0007-4000-8000-0f670255caf5` | R, W    | Motion threshold        |
-| Reset Movement Count | `ae615002-0008-4000-8000-0f670255caf5` | W       | Write `1`               |
-| Require Sensor Reset | `ae615002-0009-4000-8000-0f670255caf5` | R, W    | `0` or `1`; default `0` |
-| Service Name         | `ae615002-00ff-4000-8000-0f670255caf5` | R       | `OST-PIR Configuration` |
+| Command | Set form | Read reply | Accepted value |
+|---|---|---|---|
+| `Mode` | `Mode:automatic;` | `Mode:[automatic\|manual];` | `automatic`, `manual` |
+| `CurrentMode` | `CurrentMode:safe;` | `CurrentMode:[safe\|unsafe];` | `safe`, `unsafe` |
+| `SafeMin` | `SafeMin:4000;` | `SafeMin:[ms];` | Integer milliseconds, at least `100` |
+| `SafeMax` | `SafeMax:9000;` | `SafeMax:[ms];` | Integer milliseconds, at least `100` |
+| `UnsafeMin` | `UnsafeMin:4000;` | `UnsafeMin:[ms];` | Integer milliseconds, at least `100` |
+| `UnsafeMax` | `UnsafeMax:9000;` | `UnsafeMax:[ms];` | Integer milliseconds, at least `100` |
+| `TmosThreshold` | `TmosThreshold:60;` | `TmosThreshold:[value];` | Integer `0` to `32767` |
+| `RequireSensorReset` | `RequireSensorReset:1;` | `RequireSensorReset:[0\|1];` | `0` or `1` |
+| `ResetMovementCount` | `ResetMovementCount;` | `OK;` | No data |
+| `Sensor` | — | `Sensor:[pir\|tmos];` | Read only |
+| `SensorStatus` | — | `SensorStatus:[value];` | Read only |
+| `MovementDetected` | — | `MovementDetected:[0\|1];` | Read only |
+| `MovementCount` | — | `MovementCount:[count];` | Read only |
 
-`Require Sensor Reset` controls manual unsafe re-arming after a warning:
+`RequireSensorReset` affects manual unsafe re-arming after a warning: `0` re-arms immediately; `1` waits for the sensor to return low.
 
-- `0`: re-arm immediately after the warning finishes, even if the sensor is still high.
-- `1`: wait for the sensor to return low before detecting again.
+`Sensor`, `SensorStatus`, `MovementDetected`, `MovementCount`, and `CurrentMode` are also sent through NX whenever their value changes.
+
+### Errors
+
+Every rejected command replies on RX as `ERR:[error_type];`.
+
+| Error type | Meaning |
+|---|---|
+| `invalid_argument` | The command has missing, extra, or forbidden data fields. |
+| `invalid_value` | The value is not an accepted mode, boolean, integer, or range. |
+| `unknown_command` | The command name is not supported by this firmware. |
+| `packet_too_long` | The command packet exceeds the BLECommand packet limit. |
 
 ## Hardware Defaults
 

@@ -42,6 +42,11 @@ typedef struct
 typedef struct
 {
     sys_ble_config_t _config;
+    const char *_current_sensor;
+    int16_t _sensor_status;
+    bool _movement_detected;
+    uint32_t _movement_count;
+    bool _has_statistics;
     bool _is_connected;
 } sys_ble_t;
 
